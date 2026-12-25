@@ -12,11 +12,14 @@ type View = 'items' | 'karat'
 
 function App() {
   const [lang, setLang] = useState<Lang>('ar')
-  const [view, setView] = useState<View>('items')
+  const [view, setView] = useState<View>('karat')
   const [category, setCategory] = useState<string>('all')
   const [presenting, setPresenting] = useState(false)
   const { products, karatPrices, loading, error, updatedAt, nextRefreshAt, refresh } = useProducts()
   const t = strings[lang]
+  const hasItems = products.length > 0
+  // Items tab is hidden when there are no items, so fall back to karat prices.
+  const activeView: View = hasItems ? view : 'karat'
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -61,29 +64,31 @@ function App() {
         <p>{t.tagline}</p>
       </section>
 
-      <nav className="filters">
-        <button
-          className={view === 'items' ? 'chip active' : 'chip'}
-          onClick={() => setView('items')}
-        >
-          {t.viewItems}
-        </button>
-        <button
-          className={view === 'karat' ? 'chip active' : 'chip'}
-          onClick={() => setView('karat')}
-        >
-          {t.viewKarat}
-        </button>
-      </nav>
+      {hasItems && (
+        <nav className="filters">
+          <button
+            className={activeView === 'items' ? 'chip active' : 'chip'}
+            onClick={() => setView('items')}
+          >
+            {t.viewItems}
+          </button>
+          <button
+            className={activeView === 'karat' ? 'chip active' : 'chip'}
+            onClick={() => setView('karat')}
+          >
+            {t.viewKarat}
+          </button>
+        </nav>
+      )}
 
       {loading && <p className="status">{t.loading}</p>}
       {!loading && error && <p className="status error">{error || t.error}</p>}
 
-      {view === 'karat' && !loading && !error && (
+      {activeView === 'karat' && !loading && !error && (
         <KaratPrices prices={karatPrices} currency={DEFAULT_CURRENCY} lang={lang} />
       )}
 
-      {view === 'items' && (
+      {activeView === 'items' && (
         <>
           <nav className="filters">
             <button
@@ -102,8 +107,6 @@ function App() {
               </button>
             ))}
           </nav>
-
-          {!loading && !error && visible.length === 0 && <p className="status">{t.empty}</p>}
 
           <main className="grid">
             {visible.map((product, i) => (
