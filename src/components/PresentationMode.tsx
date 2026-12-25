@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type TouchEvent } from 'react'
 import { PRESENTATION_INTERVAL_S } from '../config'
 import { categoryLabel, formatPrice, strings, type Lang } from '../i18n'
 import type { Product } from '../types'
+
+const SWIPE_MIN_PX = 50
 
 interface PresentationModeProps {
   products: Product[]
@@ -14,6 +16,8 @@ export function PresentationMode({ products, lang, onClose }: PresentationModePr
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const count = products.length
+  const touchStartX = useRef<number | null>(null)
+  const swipedRef = useRef(false)
 
   useEffect(() => {
     document.documentElement.requestFullscreen?.().catch(() => undefined)
@@ -43,8 +47,41 @@ export function PresentationMode({ products, lang, onClose }: PresentationModePr
   const product = products[index % count]
   const name = lang === 'ar' ? product.nameAr : product.nameEn
 
+  // Nav buttons stop propagation so they don't also toggle pause via the overlay click.
+  const step = (delta: number) => (e: MouseEvent) => {
+    e.stopPropagation()
+    setIndex((i) => (i + delta + count) % count)
+  }
+
+  // Swipe direction follows reading direction: in Arabic (RTL) "next" is toward the left.
+  const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartX.current
+    touchStartX.current = null
+    if (start === null) return
+    const dx = e.changedTouches[0].clientX - start
+    if (Math.abs(dx) < SWIPE_MIN_PX) return
+    swipedRef.current = true
+    const forward = lang === 'ar' ? dx > 0 : dx < 0
+    setIndex((i) => (i + (forward ? 1 : -1) + count) % count)
+  }
+
   return (
-    <div className="presentation" onClick={() => setPaused((p) => !p)}>
+    <div
+      className="presentation"
+      onTouchStart={(e) => {
+        touchStartX.current = e.touches[0].clientX
+        swipedRef.current = false
+      }}
+      onTouchEnd={handleTouchEnd}
+      onClick={() => {
+        // A swipe also fires a click on some browsers; don't pause on it.
+        if (swipedRef.current) {
+          swipedRef.current = false
+          return
+        }
+        setPaused((p) => !p)
+      }}
+    >
       <button
         className="presentation-close"
         onClick={(e) => {
@@ -53,6 +90,12 @@ export function PresentationMode({ products, lang, onClose }: PresentationModePr
         }}
       >
         ✕ {t.exit}
+      </button>
+      <button className="presentation-nav presentation-prev" onClick={step(-1)} aria-label={t.previous}>
+        ‹ {t.previous}
+      </button>
+      <button className="presentation-nav presentation-next" onClick={step(1)} aria-label={t.next}>
+        {t.next} ›
       </button>
       <div key={product.id} className="presentation-slide">
         <div className="presentation-image">
